@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Marathon BIB Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    
+    <style>
+        body { font-family: sans-serif; background: #f0f2f5; margin: 0; padding: 0; }
+        .header-menu { background: #1a73e8; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; color: white; box-shadow: 0 2px 5px rgba(0,0,0,0.2); }
+        .nav-links { display: flex; gap: 10px; }
+        .nav-btn { background: rgba(255, 255, 255, 0.2); color: white; padding: 8px 12px; border: none; border-radius: 5px; font-weight: bold; font-size: 12px; cursor: pointer; }
+        .nav-btn:hover { background: rgba(255, 255, 255, 0.4); }
+
+        .container { background: white; padding: 15px; border-radius: 10px; max-width: 1200px; margin: 20px auto; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 15px; }
+        .box { display: flex; flex-direction: column; }
+        label { font-size: 11px; font-weight: bold; color: #666; margin-bottom: 4px; }
+        input { padding: 8px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px; }
+        .upload-area { border: 1px dashed #aaa; padding: 15px; text-align: center; background: #fafafa; margin-bottom: 15px; }
+        .btn-action { width: 100%; padding: 12px; margin: 4px 0; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 14px; }
+        .btn-add { background: #28a745; color: white; }
+        .btn-zip { background: #007bff; color: white; }
+        .btn-data { background: #ff9800; color: white; }
+        .btn-sum { background: #6f42c1; color: white; }
+        .btn-reset { background: #d32f2f; color: white; }
+        .btn-del { background: #ff4d4d; color: white; padding: 5px 10px; font-size: 11px; border-radius: 4px; border:none; width: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 10px; }
+        th, td { border: 1px solid #ccc; padding: 8px; text-align: center; }
+        th { background: #1a73e8; color: white; }
+        .log-section { margin-top: 20px; border: 1px solid #ddd; border-radius: 8px; height: 350px; overflow-y: auto; background: #fff; }
+        .log-header { background: #333; color: white; padding: 10px; font-size: 14px; position: sticky; top: 0; z-index: 10; }
+    </style>
+</head>
+<body>
+
+<header class="header-menu">
+    <div style="font-weight: bold; font-size: 16px;">Marathon Pro</div>
+    <nav class="nav-links">
+        <button class="nav-btn" onclick="location.href='home.html'">HOME</button>
+        <button class="nav-btn" onclick="location.href='print.html'">PRINT GROUPS</button>
+        <button class="nav-btn" onclick="location.href='message.html'">MESSAGE FORMAT</button>
+    </nav>
+</header>
+
+<div class="container">
+    <div class="grid">
+        <div class="box"><label>2K Next BIB</label><input type="text" id="s2k" placeholder="A101" autocomplete="off"></div>
+        <div class="box"><label>5K Next BIB</label><input type="text" id="s5k" placeholder="B501" autocomplete="off"></div>
+        <div class="box"><label>10K Next BIB</label><input type="text" id="s10k" placeholder="C1001" autocomplete="off"></div>
+        <div class="box"><label>21K Next BIB</label><input type="text" id="s21k" placeholder="D2001" autocomplete="off"></div>
+    </div>
+
+    <div class="upload-area">
+        <input type="file" id="fileInput" multiple accept=".xlsx">
+        <button class="btn-action btn-add" onclick="handleFiles()">PROCESS FILES</button>
+    </div>
+
+    <div style="overflow-x:auto;">
+        <table id="summaryTable">
+            <thead>
+                <tr>
+                    <th rowspan="2">Delete</th><th rowspan="2">File Name</th>
+                    <th colspan="4" style="background:#e8f5e9; color:#2e7d32">COUNTS</th>
+                    <th rowspan="2" style="background:#fff3e0; color:#e65100">TOTAL</th>
+                    <th colspan="4" style="background:#e3f2fd; color:#1565c0">SERIES RANGES</th>
+                </tr>
+                <tr>
+                    <th>2K</th><th>5K</th><th>10K</th><th>21K</th>
+                    <th>2K</th><th>5K</th><th>10K</th><th>21K</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <div class="log-section">
+        <div class="log-header">LIVE ASSIGNED LIST (Combined Categories)</div>
+        <table id="logTable">
+            <thead>
+                <tr>
+                    <th>FORM NO</th><th>bib no</th><th>NAME</th><th>CONTACT NO</th><th>GENDER</th><th>BLOOD GROUP</th><th>Category</th><th>Group</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+    
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px;">
+        <button class="btn-action btn-zip" onclick="downloadZip()">ALL LISTS IN ZIP FILE</button>
+        <button class="btn-action btn-data" onclick="downloadCategoryExcel()">MASTER DATA</button>
+        <button class="btn-action btn-sum" onclick="downloadSummary()">SUMMARY</button>
+        <button class="btn-action btn-reset" onclick="resetSystem()">⚠️ RESET ALL</button>
+    </div>
+</div>
+
+<script>
+    let fileQueue = []; 
+    let processedResults = [];
+
+    window.onload = () => {
+        ['2k', '5k', '10k', '21k'].forEach(c => {
+            let saved = localStorage.getItem('init_' + c);
+            if(saved) document.getElementById('s' + c).value = saved;
+        });
+    };
+
+    async function handleFiles() {
+        const input = document.getElementById('fileInput');
+        if (input.files.length === 0) return;
+        if(fileQueue.length === 0) {
+            ['2k', '5k', '10k', '21k'].forEach(c => localStorage.setItem('init_' + c, document.getElementById('s' + c).value));
+        }
+        for (let file of Array.from(input.files)) {
+            const data = await file.arrayBuffer();
+            fileQueue.push({ name: file.name, workbook: XLSX.read(data) });
+        }
+        recalculateAll();
+        input.value = "";
+    }
+
+    function recalculateAll() {
+        processedResults = [];
+        let logs = [];
+        let currentStarts = { '2k': localStorage.getItem('init_2k'), '5k': localStorage.getItem('init_5k'), '10k': localStorage.getItem('init_10k'), '21k': localStorage.getItem('init_21k') };
+
+        fileQueue.forEach((fileObj) => {
+            let wb = fileObj.workbook;
+            let gName = fileObj.name.replace(/\.[^/.]+$/, "");
+            let stats = { group: gName, c2k:0, c5k:0, c10k:0, c21k:0, rowTotal:0, s2k:'-', s5k:'-', s10k:'-', s21k:'-' };
+
+            wb.SheetNames.forEach(sheetName => {
+                let sNameClean = sheetName.toLowerCase().replace(/\s/g, '');
+                let catKey = ["21k", "10k", "5k", "2k"].find(k => sNameClean.includes(k));
+
+                if(catKey && currentStarts[catKey]) {
+                    let ws = wb.Sheets[sheetName], json = XLSX.utils.sheet_to_json(ws);
+                    if(json.length > 0) {
+                        let startVal = currentStarts[catKey], prefix = startVal.replace(/[0-9]/g, ''), num = parseInt(startVal.replace(/\D/g, '')) || 1;
+                        let startBIB = prefix + num;
+                        let updatedJson = json.map(row => {
+                            let bibNum = prefix + num; num++;
+                            logs.push({ "FORM NO": row['FORM NO']||"", "bib no": bibNum, "NAME": row['NAME']||"", "CONTACT NO": row['CONTACT NO']||"", "GENDER": row['GENDER']||"", "BLOOD GROUP": row['BLOOD GROUP']||"", "CAT": catKey.toUpperCase(), "GRP": gName });
+                            let newRow = {}; let added = false;
+                            Object.keys(row).forEach(col => {
+                                if(col.toLowerCase().includes("name") && !added) { newRow['bib no'] = bibNum; added = true; }
+                                newRow[col] = row[col];
+                            });
+                            return added ? newRow : { 'bib no': bibNum, ...row };
+                        });
+                        stats['c' + catKey] = json.length;
+                        stats['s' + catKey] = `${startBIB}-${prefix + (num - 1)}`;
+                        stats.rowTotal += json.length;
+                        currentStarts[catKey] = prefix + num;
+                        wb.Sheets[sheetName] = XLSX.utils.json_to_sheet(updatedJson);
+                    }
+                }
+            });
+            processedResults.push({ stats, workbook: wb, allLogs: logs });
+        });
+        Object.keys(currentStarts).forEach(k => document.getElementById('s' + k).value = currentStarts[k]);
+        renderUI(logs);
+    }
+
+    function renderUI(logs) {
+        const tbody = document.querySelector("#summaryTable tbody");
+        tbody.innerHTML = "";
+        processedResults.forEach((res, index) => {
+            const s = res.stats;
+            const r = tbody.insertRow();
+            r.innerHTML = `<td><button class="btn-del" onclick="removeFile(${index})">❌</button></td><td>${s.group}</td><td>${s.c2k}</td><td>${s.c5k}</td><td>${s.c10k}</td><td>${s.c21k}</td><td style="font-weight:bold; background:#fff3e0">${s.rowTotal}</td><td>${s.s2k}</td><td>${s.s5k}</td><td>${s.s10k}</td><td>${s.s21k}</td>`;
+        });
+        const logBody = document.querySelector("#logTable tbody");
+        logBody.innerHTML = "";
+        logs.forEach(l => {
+            const r = logBody.insertRow();
+            r.innerHTML = `<td>${l['FORM NO']}</td><td style="font-weight:bold;color:blue">${l['bib no']}</td><td>${l['NAME']}</td><td>${l['CONTACT NO']}</td><td>${l['GENDER']}</td><td>${l['BLOOD GROUP']}</td><td>${l.CAT}</td><td>${l.GRP}</td>`;
+        });
+    }
+
+    function removeFile(index) {
+        if(confirm("File delete karein? Numbers automatic reset ho jayenge.")) {
+            fileQueue.splice(index, 1);
+            recalculateAll();
+        }
+    }
+
+    function getValidFileName(promptText) {
+        let name = prompt(promptText);
+        if (name === null || name.trim() === "") return null;
+        return name.trim();
+    }
+
+    function downloadZip() {
+        if(processedResults.length === 0) return alert("Pehle files process karein!");
+        let name = getValidFileName("ZIP file ka naam likhein:");
+        if (!name) return;
+        const zip = new JSZip();
+        processedResults.forEach(res => zip.file(res.stats.group + ".xlsx", XLSX.write(res.workbook, { bookType: 'xlsx', type: 'array' })));
+        zip.generateAsync({type:"blob"}).then(c => saveAs(c, name + ".zip"));
+    }
+
+    function downloadCategoryExcel() {
+        if(processedResults.length === 0) return alert("No data!");
+        let name = getValidFileName("Master Data file ka naam likhein:");
+        if (!name) return;
+        const wb = XLSX.utils.book_new();
+        let lastLogs = processedResults[processedResults.length - 1]?.allLogs || [];
+        ['2K', '5K', '10K', '21K'].forEach(cat => {
+            let catData = lastLogs.filter(l => l.CAT === cat);
+            if(catData.length > 0) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(catData), cat + "_List");
+        });
+        XLSX.writeFile(wb, name + ".xlsx");
+    }
+
+    function downloadSummary() {
+        if(processedResults.length === 0) return alert("No data!");
+        let name = getValidFileName("Summary file ka naam likhein:");
+        if (!name) return;
+        XLSX.writeFile(XLSX.utils.book_append_sheet(XLSX.utils.book_new(), XLSX.utils.json_to_sheet(processedResults.map(r => r.stats)), "Summary"), name + ".xlsx");
+    }
+
+    function resetSystem() { if(confirm("Full Reset?")) { localStorage.clear(); location.reload(); } }
+</script>
+</body>
+</html>
