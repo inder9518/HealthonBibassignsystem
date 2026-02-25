@@ -111,12 +111,18 @@
     async function handleFiles() {
         const input = document.getElementById('fileInput');
         if (input.files.length === 0) return;
+
+        // Pehli baar inputs ko localStorage mein lock karein taaki recalculate humesha shuruat se ho sake
         if(fileQueue.length === 0) {
-            ['2k', '5k', '10k', '21k'].forEach(c => localStorage.setItem('init_' + c, document.getElementById('s' + c).value));
+            ['2k', '5k', '10k', '21k'].forEach(c => {
+                localStorage.setItem('init_' + c, document.getElementById('s' + c).value);
+            });
         }
+
         for (let file of Array.from(input.files)) {
             const data = await file.arrayBuffer();
-            fileQueue.push({ name: file.name, workbook: XLSX.read(data) });
+            // Hum workbook ki copy rakhenge recalculation ke liye
+            fileQueue.push({ name: file.name, workbook: XLSX.read(data), originalWorkbook: XLSX.read(data) });
         }
         recalculateAll();
         input.value = "";
@@ -125,10 +131,18 @@
     function recalculateAll() {
         processedResults = [];
         let logs = [];
-        let currentStarts = { '2k': localStorage.getItem('init_2k'), '5k': localStorage.getItem('init_5k'), '10k': localStorage.getItem('init_10k'), '21k': localStorage.getItem('init_21k') };
+        
+        // Initial Start Values se shuru karein jo pehle process ke waqt thi
+        let currentStarts = { 
+            '2k': localStorage.getItem('init_2k'), 
+            '5k': localStorage.getItem('init_5k'), 
+            '10k': localStorage.getItem('init_10k'), 
+            '21k': localStorage.getItem('init_21k') 
+        };
 
         fileQueue.forEach((fileObj) => {
-            let wb = fileObj.workbook;
+            // Har baar original workbook se shuru karein taaki puraana BIB data overwrite ho sake
+            let wb = fileObj.originalWorkbook; 
             let gName = fileObj.name.replace(/\.[^/.]+$/, "");
             let stats = { group: gName, c2k:0, c5k:0, c10k:0, c21k:0, rowTotal:0, s2k:'-', s5k:'-', s10k:'-', s21k:'-' };
 
@@ -141,13 +155,18 @@
                     if(json.length > 0) {
                         let startVal = currentStarts[catKey], prefix = startVal.replace(/[0-9]/g, ''), num = parseInt(startVal.replace(/\D/g, '')) || 1;
                         let startBIB = prefix + num;
+
                         let updatedJson = json.map(row => {
                             let bibNum = prefix + num; num++;
                             logs.push({ "FORM NO": row['FORM NO']||"", "bib no": bibNum, "NAME": row['NAME']||"", "CONTACT NO": row['CONTACT NO']||"", "GENDER": row['GENDER']||"", "BLOOD GROUP": row['BLOOD GROUP']||"", "CAT": catKey.toUpperCase(), "GRP": gName });
+                            
                             let newRow = {}; let added = false;
                             Object.keys(row).forEach(col => {
-                                if(col.toLowerCase().includes("name") && !added) { newRow['bib no'] = bibNum; added = true; }
-                                newRow[col] = row[col];
+                                // "bib no" ya "bib number" headers ko ignore karein agar pehle se hain
+                                if(col.toLowerCase() !== "bib no" && col.toLowerCase() !== "bib number") {
+                                    if(col.toLowerCase().includes("name") && !added) { newRow['bib no'] = bibNum; added = true; }
+                                    newRow[col] = row[col];
+                                }
                             });
                             return added ? newRow : { 'bib no': bibNum, ...row };
                         });
@@ -161,7 +180,12 @@
             });
             processedResults.push({ stats, workbook: wb, allLogs: logs });
         });
-        Object.keys(currentStarts).forEach(k => document.getElementById('s' + k).value = currentStarts[k]);
+
+        // Dashboard ke inputs ko aakhri file ke next number se sync karein
+        Object.keys(currentStarts).forEach(k => {
+            document.getElementById('s' + k).value = currentStarts[k];
+        });
+        
         renderUI(logs);
     }
 
@@ -173,6 +197,7 @@
             const r = tbody.insertRow();
             r.innerHTML = `<td><button class="btn-del" onclick="removeFile(${index})">❌</button></td><td>${s.group}</td><td>${s.c2k}</td><td>${s.c5k}</td><td>${s.c10k}</td><td>${s.c21k}</td><td style="font-weight:bold; background:#fff3e0">${s.rowTotal}</td><td>${s.s2k}</td><td>${s.s5k}</td><td>${s.s10k}</td><td>${s.s21k}</td>`;
         });
+
         const logBody = document.querySelector("#logTable tbody");
         logBody.innerHTML = "";
         logs.forEach(l => {
@@ -182,9 +207,9 @@
     }
 
     function removeFile(index) {
-        if(confirm("File delete karein? Numbers automatic reset ho jayenge.")) {
+        if(confirm("File delete karein? Isse niche waali files automatic shift hokar upar waale BIB numbers se sync ho jayengi.")) {
             fileQueue.splice(index, 1);
-            recalculateAll();
+            recalculateAll(); // Poori list shuru se recalculate hogi
         }
     }
 
@@ -208,6 +233,7 @@
         let name = getValidFileName("Master Data file ka naam likhein:");
         if (!name) return;
         const wb = XLSX.utils.book_new();
+        // RecalculateAll se saare logs 'processedResults' mein updated rehte hain
         let lastLogs = processedResults[processedResults.length - 1]?.allLogs || [];
         ['2K', '5K', '10K', '21K'].forEach(cat => {
             let catData = lastLogs.filter(l => l.CAT === cat);
@@ -223,7 +249,12 @@
         XLSX.writeFile(XLSX.utils.book_append_sheet(XLSX.utils.book_new(), XLSX.utils.json_to_sheet(processedResults.map(r => r.stats)), "Summary"), name + ".xlsx");
     }
 
-    function resetSystem() { if(confirm("Full Reset?")) { localStorage.clear(); location.reload(); } }
+    function resetSystem() { 
+        if(confirm("Full Reset? Saara data aur memory clear ho jayegi.")) { 
+            localStorage.clear(); 
+            location.reload(); 
+        } 
+    }
 </script>
 </body>
 </html>
