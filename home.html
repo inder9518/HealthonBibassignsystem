@@ -112,7 +112,6 @@
         const input = document.getElementById('fileInput');
         if (input.files.length === 0) return;
 
-        // Pehli baar inputs ko localStorage mein lock karein taaki recalculate humesha shuruat se ho sake
         if(fileQueue.length === 0) {
             ['2k', '5k', '10k', '21k'].forEach(c => {
                 localStorage.setItem('init_' + c, document.getElementById('s' + c).value);
@@ -121,7 +120,6 @@
 
         for (let file of Array.from(input.files)) {
             const data = await file.arrayBuffer();
-            // Hum workbook ki copy rakhenge recalculation ke liye
             fileQueue.push({ name: file.name, workbook: XLSX.read(data), originalWorkbook: XLSX.read(data) });
         }
         recalculateAll();
@@ -132,7 +130,6 @@
         processedResults = [];
         let logs = [];
         
-        // Initial Start Values se shuru karein jo pehle process ke waqt thi
         let currentStarts = { 
             '2k': localStorage.getItem('init_2k'), 
             '5k': localStorage.getItem('init_5k'), 
@@ -141,7 +138,6 @@
         };
 
         fileQueue.forEach((fileObj) => {
-            // Har baar original workbook se shuru karein taaki puraana BIB data overwrite ho sake
             let wb = fileObj.originalWorkbook; 
             let gName = fileObj.name.replace(/\.[^/.]+$/, "");
             let stats = { group: gName, c2k:0, c5k:0, c10k:0, c21k:0, rowTotal:0, s2k:'-', s5k:'-', s10k:'-', s21k:'-' };
@@ -153,16 +149,23 @@
                 if(catKey && currentStarts[catKey]) {
                     let ws = wb.Sheets[sheetName], json = XLSX.utils.sheet_to_json(ws);
                     if(json.length > 0) {
-                        let startVal = currentStarts[catKey], prefix = startVal.replace(/[0-9]/g, ''), num = parseInt(startVal.replace(/\D/g, '')) || 1;
-                        let startBIB = prefix + num;
+                        let startVal = currentStarts[catKey];
+                        
+                        // FIX: Logic for maintaining leading zeros
+                        let prefix = startVal.replace(/[0-9]/g, ''); 
+                        let numStr = startVal.replace(/\D/g, '');    
+                        let numLen = numStr.length; // Count original digits
+                        let num = parseInt(numStr) || 1;
+
+                        let startFormatted = prefix + num.toString().padStart(numLen, '0');
 
                         let updatedJson = json.map(row => {
-                            let bibNum = prefix + num; num++;
+                            let bibNum = prefix + num.toString().padStart(numLen, '0'); 
+                            num++;
                             logs.push({ "FORM NO": row['FORM NO']||"", "bib no": bibNum, "NAME": row['NAME']||"", "CONTACT NO": row['CONTACT NO']||"", "GENDER": row['GENDER']||"", "BLOOD GROUP": row['BLOOD GROUP']||"", "CAT": catKey.toUpperCase(), "GRP": gName });
                             
                             let newRow = {}; let added = false;
                             Object.keys(row).forEach(col => {
-                                // "bib no" ya "bib number" headers ko ignore karein agar pehle se hain
                                 if(col.toLowerCase() !== "bib no" && col.toLowerCase() !== "bib number") {
                                     if(col.toLowerCase().includes("name") && !added) { newRow['bib no'] = bibNum; added = true; }
                                     newRow[col] = row[col];
@@ -170,10 +173,13 @@
                             });
                             return added ? newRow : { 'bib no': bibNum, ...row };
                         });
+
                         stats['c' + catKey] = json.length;
-                        stats['s' + catKey] = `${startBIB}-${prefix + (num - 1)}`;
+                        let endFormatted = prefix + (num - 1).toString().padStart(numLen, '0');
+                        stats['s' + catKey] = `${startFormatted}-${endFormatted}`;
                         stats.rowTotal += json.length;
-                        currentStarts[catKey] = prefix + num;
+                        
+                        currentStarts[catKey] = prefix + num.toString().padStart(numLen, '0');
                         wb.Sheets[sheetName] = XLSX.utils.json_to_sheet(updatedJson);
                     }
                 }
@@ -181,7 +187,6 @@
             processedResults.push({ stats, workbook: wb, allLogs: logs });
         });
 
-        // Dashboard ke inputs ko aakhri file ke next number se sync karein
         Object.keys(currentStarts).forEach(k => {
             document.getElementById('s' + k).value = currentStarts[k];
         });
@@ -209,7 +214,7 @@
     function removeFile(index) {
         if(confirm("File delete karein? Isse niche waali files automatic shift hokar upar waale BIB numbers se sync ho jayengi.")) {
             fileQueue.splice(index, 1);
-            recalculateAll(); // Poori list shuru se recalculate hogi
+            recalculateAll();
         }
     }
 
@@ -233,7 +238,6 @@
         let name = getValidFileName("Master Data file ka naam likhein:");
         if (!name) return;
         const wb = XLSX.utils.book_new();
-        // RecalculateAll se saare logs 'processedResults' mein updated rehte hain
         let lastLogs = processedResults[processedResults.length - 1]?.allLogs || [];
         ['2K', '5K', '10K', '21K'].forEach(cat => {
             let catData = lastLogs.filter(l => l.CAT === cat);
