@@ -151,10 +151,9 @@
                     if(json.length > 0) {
                         let startVal = currentStarts[catKey];
                         
-                        // FIX: Logic for maintaining leading zeros
                         let prefix = startVal.replace(/[0-9]/g, ''); 
                         let numStr = startVal.replace(/\D/g, '');    
-                        let numLen = numStr.length; // Count original digits
+                        let numLen = numStr.length; 
                         let num = parseInt(numStr) || 1;
 
                         let startFormatted = prefix + num.toString().padStart(numLen, '0');
@@ -218,15 +217,15 @@
         }
     }
 
-    function getValidFileName(promptText) {
-        let name = prompt(promptText);
+    function getValidFileName(promptText, defaultName) {
+        let name = prompt(promptText, defaultName);
         if (name === null || name.trim() === "") return null;
         return name.trim();
     }
 
     function downloadZip() {
         if(processedResults.length === 0) return alert("Pehle files process karein!");
-        let name = getValidFileName("ZIP file ka naam likhein:");
+        let name = getValidFileName("ZIP file ka naam likhein:", "All_BIB_Files");
         if (!name) return;
         const zip = new JSZip();
         processedResults.forEach(res => zip.file(res.stats.group + ".xlsx", XLSX.write(res.workbook, { bookType: 'xlsx', type: 'array' })));
@@ -234,23 +233,59 @@
     }
 
     function downloadCategoryExcel() {
-        if(processedResults.length === 0) return alert("No data!");
-        let name = getValidFileName("Master Data file ka naam likhein:");
+        if(processedResults.length === 0) return alert("No data to download!");
+        let name = getValidFileName("Master Data file ka naam likhein:", "Master_Data_Report");
         if (!name) return;
+        
         const wb = XLSX.utils.book_new();
-        let lastLogs = processedResults[processedResults.length - 1]?.allLogs || [];
+        // Sabhi groups ke logs ko combine karne ke liye
+        let allLogsCombined = [];
+        processedResults.forEach(res => {
+            allLogsCombined = allLogsCombined.concat(res.allLogs);
+        });
+
+        if(allLogsCombined.length === 0) return alert("No records found!");
+
         ['2K', '5K', '10K', '21K'].forEach(cat => {
-            let catData = lastLogs.filter(l => l.CAT === cat);
-            if(catData.length > 0) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(catData), cat + "_List");
+            let catData = allLogsCombined.filter(l => l.CAT === cat);
+            if(catData.length > 0) {
+                // Formatting data for Excel
+                let excelData = catData.map(d => ({
+                    "FORM NO": d["FORM NO"],
+                    "BIB NO": d["bib no"],
+                    "NAME": d["NAME"],
+                    "CONTACT NO": d["CONTACT NO"],
+                    "GENDER": d["GENDER"],
+                    "BLOOD GROUP": d["BLOOD GROUP"],
+                    "GROUP": d["GRP"]
+                }));
+                XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(excelData), cat + "_List");
+            }
         });
         XLSX.writeFile(wb, name + ".xlsx");
     }
 
     function downloadSummary() {
-        if(processedResults.length === 0) return alert("No data!");
-        let name = getValidFileName("Summary file ka naam likhein:");
+        if(processedResults.length === 0) return alert("No data to download!");
+        let name = getValidFileName("Summary file ka naam likhein:", "Marathon_Summary_Report");
         if (!name) return;
-        XLSX.writeFile(XLSX.utils.book_append_sheet(XLSX.utils.book_new(), XLSX.utils.json_to_sheet(processedResults.map(r => r.stats)), "Summary"), name + ".xlsx");
+        
+        let summaryData = processedResults.map(r => ({
+            "Group Name": r.stats.group,
+            "2K Count": r.stats.c2k,
+            "5K Count": r.stats.c5k,
+            "10K Count": r.stats.c10k,
+            "21K Count": r.stats.c21k,
+            "Total": r.stats.rowTotal,
+            "2K Series": r.stats.s2k,
+            "5K Series": r.stats.s5k,
+            "10K Series": r.stats.s10k,
+            "21K Series": r.stats.s21k
+        }));
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryData), "Summary");
+        XLSX.writeFile(wb, name + ".xlsx");
     }
 
     function resetSystem() { 
